@@ -1,0 +1,89 @@
+# OpenRung iOS — 云端构建未签名 IPA（GitHub Actions / macOS runner）
+# 来源：openrung/openrung-mobile-app v1.0.1（package.json）
+# 官方现状：仓库里只有 Android APK 的 Release CI，没有 iOS CI；
+# iOS 构建仍需 macOS + Xcode，是手动发布门槛（见 RELEASE.md）。
+# 本文件只做一件事：在 GitHub 的 macOS runner 上编出未签名的 .app，
+# 打包成 IPA 供你用自己的 Apple ID 自签。不含任何签名密钥。
+#
+# 使用方法：
+# 1. 在 GitHub 上 Fork openrung/openrung-mobile-app
+# 2. 把本文件放进你 Fork 的 .github/workflows/ios-unsigned-ipa.yml
+# 3. 在 Fork 的 Actions 页手动运行 "Build unsigned iOS IPA"
+# 4. 在 Artifacts 里下载 openrung-ios-unsigned-ipa.zip，解压得到 .ipa
+# 5. 用 AltStore / SideStore / Sideloadly 以自己的 Apple ID 自签安装
+# 注意：本 App 需要 Network Extension（packet-tunnel-provider）+ App Group
+# （group.com.openrung.app），免费个人账号很可能签不上 VPN 扩展，
+# 大概率需要付费 Apple Developer 账号（$99/年）；详见配套指南。
+name: Build unsigned iOS IPA
+
+on:
+  workflow_dispatch: {}
+
+jobs:
+  build-ios-unsigned:
+    runs-on: macos-26
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: 'stable'
+
+      - name: Install Xcodegen and CocoaPods deps
+        run: |
+          brew install xcodegen
+          bundle install
+
+      - name: Install JS deps
+        run: npm ci
+
+      - name: Install pinned gomobile (sing-box 要求 v0.1.12)
+        run: |
+          go install github.com/sagernet/gomobile/cmd/gomobile@v0.1.12
+          go install github.com/sagernet/gomobile/cmd/gobind@v0.1.12
+          PATH="$(go env GOPATH)/bin:$PATH" gomobile init
+
+      - name: Build Libbox XCFramework (pinned sing-box, 见 SINGBOX_VERSION)
+        run: ./ios/build-libbox-release.sh
+
+      - name: Generate Xcode project + pod install
+        run: bundle exec ./ios/scripts/generate-project.sh
+
+      - name: Build unsigned .app (no signing)
+        working-directory: ios
+        run: |
+          xcodebuild \
+            -workspace OpenRung.xcworkspace \
+            -scheme OpenRung \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            DEVELOPMENT_TEAM="" \
+            build
+
+      - name: Package unsigned IPA
+        working-directory: ios
+        run: |
+          APP_PATH=$(find ~/Library/Developer/Xcode/DerivedData -name "OpenRung.app" -type d | head -1)
+          echo "APP_PATH=$APP_PATH"
+          ls -la "$APP_PATH"
+          mkdir -p Payload
+          cp -R "$APP_PATH" Payload/
+          zip -r openrung-ios-unsigned.ipa Payload
+          ls -lh openrung-ios-unsigned.ipa
+
+      - name: Upload unsigned IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: openrung-ios-unsigned-ipa
+          path: ios/openrung-ios-unsigned.ipa
+          retention-days: 7
