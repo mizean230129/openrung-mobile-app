@@ -110,8 +110,6 @@ export const en = {
   donateTitle: 'Donate',
   donateSubtitle:
     'Help keep the ladder standing. Donations go to the OpenRung Foundation.',
-  mentionTitle: 'Give us a shoutout on X',
-  mentionSubtitle: 'Mention @OpenRung in a post and help others find us.',
   aboutLegalHeader: 'Legal',
   aboutFollowHeader: 'Follow us',
 
@@ -142,9 +140,9 @@ export const en = {
   // Two variants because the APPS section is Android-only: on iOS the footer must not mention a
   // bypassed-apps list the user cannot see.
   splitTunnelResetHint:
-    'the Iran and China presets reset when you restart the app.',
+    'the Iran and China preset choice is remembered across app restarts.',
   splitTunnelResetHintWithApps:
-    'the Iran and China presets reset when you restart the app; bypassed apps are kept.',
+    'the Iran and China preset choice is remembered across app restarts; bypassed apps are kept.',
 
   // --- In-app update check (manifest banner / blocking screen / broadcast notice) ---
   updateRequiredTitle: 'Update required',

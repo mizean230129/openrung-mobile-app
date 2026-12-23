@@ -112,8 +112,6 @@ export const zhCN: Partial<Strings> = {
   aboutSupportHeader: '支持我们',
   donateTitle: '捐助',
   donateSubtitle: '帮助这架梯子继续矗立。捐款将用于 OpenRung 基金会。',
-  mentionTitle: '在 X 上提及我们',
-  mentionSubtitle: '发帖提及 @OpenRung，帮助更多人找到我们。',
   aboutLegalHeader: '法律信息',
   aboutFollowHeader: '关注我们',
 
@@ -139,9 +137,9 @@ export const zhCN: Partial<Strings> = {
   splitTunnelAppPickerEmpty: '未找到可启动的应用。',
   splitTunnelAppPickerClose: '关闭',
   splitTunnelApplyHint: '更改会立即生效；隧道将重连几秒钟。',
-  splitTunnelResetHint: '重启应用后，伊朗和中国预设会重置。',
+  splitTunnelResetHint: '伊朗和中国预设的选择会被记住，重启应用后保持不变。',
   splitTunnelResetHintWithApps:
-    '重启应用后，伊朗和中国预设会重置；已绕过的应用会保留。',
+    '伊朗和中国预设的选择会被记住，重启应用后保持不变；已绕过的应用也会保留。',
 
   // --- In-app update check (manifest banner / blocking screen / broadcast notice) ---
   updateRequiredTitle: '需要更新',
