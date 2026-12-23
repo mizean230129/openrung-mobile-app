@@ -73,6 +73,12 @@ export const SPLIT_TUNNEL_STORAGE_KEY = 'openrung.splitTunnel';
  * presets — so it is remembered while they reset.
  */
 export const SPLIT_TUNNEL_APPS_STORAGE_KEY = 'openrung.splitTunnel.excludedApps';
+/**
+ * LOCAL PATCH: the chosen country preset, persisted so it survives app restarts instead of
+ * resetting to the launch default. Fresh installs default to China direct-connect ON
+ * (see initialSplitTunnel); Iran stays OFF unless the user switches to it.
+ */
+export const SPLIT_TUNNEL_COUNTRIES_STORAGE_KEY = 'openrung.splitTunnel.bypassCountries';
 
 const INITIAL_NATIVE_STATE: NativeVpnState = {
   status: 'disconnected',
@@ -107,11 +113,14 @@ let splitTunnelAutoRegion: string | null = null;
  * means no caller can create a selection without its provenance.
  */
 function initialSplitTunnel(): SplitTunnelState {
-  splitTunnelAutoRegion = deviceRegion();
+  // LOCAL PATCH: China direct-connect is ON by default as a deliberate (manual) selection, so
+  // native receives country_source=manual and never re-derives it away from the time zone.
+  // initializeSplitTunnel() then restores the user's persisted choice over this default.
+  splitTunnelAutoRegion = null;
   return {
     enabled: true,
     bypassLan: true,
-    bypassCountries: bypassCountriesForRegion(splitTunnelAutoRegion),
+    bypassCountries: ['cn'],
     excludedApps: [],
   };
 }
@@ -452,6 +461,8 @@ let splitTunnelPushTimer: ReturnType<typeof setTimeout> | null = null;
 let splitTunnelInitialized = false;
 let splitTunnelInitializationPromise: Promise<void> | null = null;
 let splitTunnelAppsSettled = false;
+/** LOCAL PATCH: same read/edit race guard for the persisted country preset. */
+let splitTunnelCountriesSettled = false;
 
 /**
  * Serializes the contract §3 SplitTunnelConfig JSON with the stable key order the native
@@ -557,6 +568,16 @@ export function setSplitTunnel(patch: Partial<SplitTunnelState>): void {
     // must never undo a deliberate choice. Only a country edit forfeits automatic tracking;
     // toggling LAN or apps says nothing about which country's rule set belongs here.
     splitTunnelAutoRegion = null;
+    // LOCAL PATCH: remember the preset across restarts (best-effort, like excludedApps).
+    splitTunnelCountriesSettled = true;
+    try {
+      AsyncStorage.setItem(
+        SPLIT_TUNNEL_COUNTRIES_STORAGE_KEY,
+        JSON.stringify(patch.bypassCountries),
+      ).catch(() => {});
+    } catch {
+      // Applies this session; only remembering it is lost.
+    }
   }
   const splitTunnel = { ...state.splitTunnel, ...patch };
   setState({ ...state, splitTunnel });
@@ -635,6 +656,30 @@ export function initializeSplitTunnel(): Promise<void> {
   let attempt: Promise<void>;
   attempt = (async () => {
     try {
+      // LOCAL PATCH: restore the persisted country preset (validated: at most one of ir/cn;
+      // an empty list is a deliberate "both off" and is honored). Absent/malformed keeps the
+      // China-ON default from initialSplitTunnel.
+      if (!splitTunnelCountriesSettled) {
+        const rawCountries = await AsyncStorage.getItem(SPLIT_TUNNEL_COUNTRIES_STORAGE_KEY);
+        if (rawCountries != null) {
+          try {
+            const parsed: unknown = JSON.parse(rawCountries);
+            if (Array.isArray(parsed)) {
+              const valid = parsed.filter(
+                (value): value is string => value === 'ir' || value === 'cn',
+              );
+              splitTunnelCountriesSettled = true;
+              splitTunnelAutoRegion = null;
+              const bypassCountries = valid.slice(0, 1);
+              if (!shallowEqual(bypassCountries, state.splitTunnel.bypassCountries)) {
+                setState({ ...state, splitTunnel: { ...state.splitTunnel, bypassCountries } });
+              }
+            }
+          } catch {
+            // Malformed: keep the default.
+          }
+        }
+      }
       const stored = parseExcludedApps(await AsyncStorage.getItem(SPLIT_TUNNEL_APPS_STORAGE_KEY));
       if (stored != null && !splitTunnelAppsSettled) {
         splitTunnelAppsSettled = true;
@@ -681,6 +726,7 @@ export function resetStoreForTests(): void {
   directoryGeneration++;
   splitTunnelInitialized = false;
   splitTunnelAppsSettled = false;
+  splitTunnelCountriesSettled = false;
   // An old attempt cannot be cancelled; clearing the slot lets the reset store initialize again.
   splitTunnelInitializationPromise = null;
   if (splitTunnelPushTimer != null) {
